@@ -9,36 +9,46 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
+#include "Net/UnrealNetwork.h"
+#include "StaminaComponent.h"
 
 DEFINE_LOG_CATEGORY(LogWayfarer);
 
 AWayfarerCharacter::AWayfarerCharacter()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
 
-	// Let the controller rotate the camera boom, not the body; the body turns
-	// toward movement (third-person exploration feel).
+	// Controller rotates the camera boom; the body turns toward movement.
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationRoll = false;
 
-	UCharacterMovementComponent* Move = GetCharacterMovement();
-	Move->bOrientRotationToMovement = true;
-	Move->RotationRate = FRotator(0.f, 500.f, 0.f);
-	Move->JumpZVelocity = 600.f;
-	Move->AirControl = 0.35f;
-	Move->MaxWalkSpeed = 500.f;
-	Move->MinAnalogWalkSpeed = 20.f;
-	Move->BrakingDecelerationWalking = 2000.f;
+	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+	MoveComp->bOrientRotationToMovement = true;
+	MoveComp->RotationRate = FRotator(0.f, 500.f, 0.f);
+	MoveComp->JumpZVelocity = 600.f;
+	MoveComp->AirControl = 0.35f;
+	MoveComp->MaxWalkSpeed = WalkSpeed;
+	MoveComp->MinAnalogWalkSpeed = 20.f;
+	MoveComp->BrakingDecelerationWalking = 2000.f;
+	MoveComp->GetNavAgentPropertiesRef().bCanCrouch = true;
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 400.f;
+	CameraBoom->TargetArmLength = ThirdPersonArmLength;
 	CameraBoom->bUsePawnControlRotation = true;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
+
+	Stamina = CreateDefaultSubobject<UStaminaComponent>(TEXT("Stamina"));
+}
+
+void AWayfarerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AWayfarerCharacter, bIsSprinting);
 }
 
 void AWayfarerCharacter::BeginPlay()
@@ -58,32 +68,72 @@ void AWayfarerCharacter::BeginPlay()
 	}
 }
 
+void AWayfarerCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// Server drives stamina drain from the authoritative sprint state.
+	if (HasAuthority() && Stamina)
+	{
+		const bool bMovingOnGround =
+			GetCharacterMovement()->IsMovingOnGround() &&
+			GetVelocity().SizeSquared2D() > FMath::Square(10.f);
+
+		Stamina->SetDraining(bIsSprinting && bMovingOnGround);
+
+		if (bIsSprinting && !Stamina->HasStamina())
+		{
+			SetSprinting(false); // exhausted → stop
+		}
+	}
+}
+
 void AWayfarerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
-	if (UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent))
+	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	if (!EnhancedInput)
+	{
+		UE_LOG(LogWayfarer, Error, TEXT("'%s' needs an EnhancedInputComponent."), *GetNameSafe(this));
+		return;
+	}
+
+	if (JumpAction)
 	{
 		EnhancedInput->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
 		EnhancedInput->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+	}
+	if (MoveAction)
+	{
 		EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AWayfarerCharacter::Move);
+	}
+	if (LookAction)
+	{
 		EnhancedInput->BindAction(LookAction, ETriggerEvent::Triggered, this, &AWayfarerCharacter::Look);
 	}
-	else
+	if (SprintAction)
 	{
-		UE_LOG(LogWayfarer, Error,
-			TEXT("'%s' failed to find an EnhancedInputComponent. Verify project input settings."),
-			*GetNameSafe(this));
+		EnhancedInput->BindAction(SprintAction, ETriggerEvent::Started, this, &AWayfarerCharacter::StartSprint);
+		EnhancedInput->BindAction(SprintAction, ETriggerEvent::Completed, this, &AWayfarerCharacter::StopSprint);
+	}
+	if (CrouchAction)
+	{
+		EnhancedInput->BindAction(CrouchAction, ETriggerEvent::Started, this, &AWayfarerCharacter::StartCrouch);
+		EnhancedInput->BindAction(CrouchAction, ETriggerEvent::Completed, this, &AWayfarerCharacter::StopCrouch);
+	}
+	if (ToggleCameraAction)
+	{
+		EnhancedInput->BindAction(ToggleCameraAction, ETriggerEvent::Started, this, &AWayfarerCharacter::ToggleCamera);
 	}
 }
 
 void AWayfarerCharacter::Move(const FInputActionValue& Value)
 {
 	const FVector2D Axis = Value.Get<FVector2D>();
-	if (Controller == nullptr)
+	if (!Controller)
 	{
 		return;
 	}
 
-	// Move relative to where the camera is facing (yaw only).
 	const FRotator YawRotation(0.f, Controller->GetControlRotation().Yaw, 0.f);
 	const FVector Forward = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
 	const FVector Right = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
@@ -95,11 +145,62 @@ void AWayfarerCharacter::Move(const FInputActionValue& Value)
 void AWayfarerCharacter::Look(const FInputActionValue& Value)
 {
 	const FVector2D Axis = Value.Get<FVector2D>();
-	if (Controller == nullptr)
+	if (!Controller)
 	{
 		return;
 	}
 
 	AddControllerYawInput(Axis.X);
 	AddControllerPitchInput(Axis.Y);
+}
+
+void AWayfarerCharacter::StartSprint() { SetSprinting(true); }
+void AWayfarerCharacter::StopSprint()  { SetSprinting(false); }
+
+void AWayfarerCharacter::StartCrouch() { Crouch(); }
+void AWayfarerCharacter::StopCrouch()  { UnCrouch(); }
+
+void AWayfarerCharacter::SetSprinting(bool bNewSprinting)
+{
+	// Predicted gate: an exhausted character can't start sprinting.
+	if (bNewSprinting && Stamina && !Stamina->HasStamina())
+	{
+		return;
+	}
+
+	if (IsLocallyControlled() && !HasAuthority())
+	{
+		ServerSetSprinting(bNewSprinting);
+	}
+
+	bIsSprinting = bNewSprinting;
+	ApplySprintState();
+}
+
+void AWayfarerCharacter::ServerSetSprinting_Implementation(bool bNewSprinting)
+{
+	bIsSprinting = bNewSprinting;
+	ApplySprintState();
+}
+
+void AWayfarerCharacter::OnRep_IsSprinting()
+{
+	ApplySprintState();
+}
+
+void AWayfarerCharacter::ApplySprintState()
+{
+	if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
+	{
+		MoveComp->MaxWalkSpeed = bIsSprinting ? SprintSpeed : WalkSpeed;
+	}
+}
+
+void AWayfarerCharacter::ToggleCamera()
+{
+	bFirstPerson = !bFirstPerson;
+	if (CameraBoom)
+	{
+		CameraBoom->TargetArmLength = bFirstPerson ? 0.f : ThirdPersonArmLength;
+	}
 }
