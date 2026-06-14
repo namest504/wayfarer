@@ -39,4 +39,5 @@ public:
 
 private:
     float regenTimer = 0.f;
+    bool glideLatched = false; // true after gliding to exhaustion → blocks auto-resume until key release/land
 };

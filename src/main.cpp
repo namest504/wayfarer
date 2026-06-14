@@ -112,6 +112,24 @@ static int RunHeadless()
         if (!p.grounded || fabsf(p.position.y - topRest) > 0.3f) { printf("[headless] FAIL: didn't mantle onto top\n"); return 1; }
     }
 
+    // 5) Glide latch: after gliding to empty, holding glide must NOT re-engage as stamina trickles back.
+    {
+        World empty; empty.Generate(3, 0);
+        Player p; p.position = Vector3{ 0.f, 800.f, 0.f }; // long fall
+        PlayerInput g; g.glide = true;
+        bool sawEmpty = false;
+        int glidedAfterEmpty = 0;
+        for (int i = 0; i < 900; ++i) // 15s
+        {
+            p.Update(g, 1.0f / 60.0f, empty);
+            if (sawEmpty && p.gliding) glidedAfterEmpty++; // sawEmpty reflects a PRIOR frame
+            if (p.stamina <= 0.01f) sawEmpty = true;
+        }
+        printf("[headless] glideLatch sawEmpty=%d glidedAfterEmpty=%d\n", sawEmpty ? 1 : 0, glidedAfterEmpty);
+        if (!sawEmpty) { printf("[headless] FAIL: stamina never emptied while gliding\n"); return 1; }
+        if (glidedAfterEmpty > 0) { printf("[headless] FAIL: glide re-engaged after exhaustion (flicker)\n"); return 1; }
+    }
+
     printf("[headless] OK\n");
     return 0;
 }

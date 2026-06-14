@@ -79,7 +79,14 @@ void Player::Update(const PlayerInput& in, float dt, const World& world)
             grounded = false;
         }
 
-        gliding = in.glide && !grounded && velocity.y < 0.f && stamina > 0.f;
+        // Releasing the glide key (or landing) re-arms gliding after exhaustion,
+        // so a sliver of regenerated stamina can't auto-restart glide while held.
+        if (!in.glide || grounded)
+        {
+            glideLatched = false;
+        }
+
+        gliding = in.glide && !grounded && velocity.y < 0.f && stamina > 0.f && !glideLatched;
         if (gliding && velocity.y < -glideFall)
         {
             velocity.y = -glideFall;
@@ -88,6 +95,10 @@ void Player::Update(const PlayerInput& in, float dt, const World& world)
         if (sprinting || gliding)
         {
             stamina = fmaxf(0.f, stamina - drainRate * dt);
+            if (gliding && stamina <= 0.f)
+            {
+                glideLatched = true; // exhausted mid-glide → no auto-resume until key released/land
+            }
             regenTimer = regenDelay;
         }
         else if (regenTimer > 0.f)
