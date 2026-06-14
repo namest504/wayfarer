@@ -1,6 +1,7 @@
 # 01 · Game Design Document — The Wayfarer's Atlas
 
-> Working title. Co-op first/third-person exploration. UE5. This is the "기획".
+> Working title. Co-op first/third-person exploration. Built in C++ / raylib (engine-free).
+> This is the "기획" — design is engine-agnostic; see `docs/02` for the tech.
 
 ---
 
@@ -163,7 +164,7 @@ entire core loop end-to-end in multiplayer:
 - 2–4 player co-op via PIE listen server **and** a dedicated server build.
 
 **Explicitly NOT in the slice:** combat (ever), grapple (Region 2), full region set,
-character customization beyond a placeholder, EOS matchmaking polish (direct/LAN first).
+character customization beyond a placeholder, matchmaking/lobby polish (direct/LAN first).
 
 ---
 

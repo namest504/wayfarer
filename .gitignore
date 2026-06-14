@@ -1,45 +1,27 @@
-# ===== Unreal Engine =====
-# Build/derived artifacts — never commit
-Binaries/
-DerivedDataCache/
-Intermediate/
-Saved/
-Build/
-.vs/
-.vscode/
-.idea/
-*.VC.db
-*.opensdf
-*.opendb
-*.sdf
-*.sln
-*.suo
-*.xcodeproj/
-*.xcworkspace/
-
-# Compiled binaries
-*.exe
-*.dll
-*.lib
-*.so
-*.dylib
+# Build output
+/build/
+/dist/
 *.o
 *.obj
-*.pdb
-*.app
+*.a
+*.lib
+*.so
+*.dll
+*.exe
+*.out
 
-# Crash logs / profiling
-*.log
-*.dmp
-*.stackdump
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
 
-# OS noise
+# IDE / editor
+.vscode/
+.idea/
+.cache/
+*.user
+
+# OS
 .DS_Store
 Thumbs.db
-
-# Plugin build artifacts (keep source)
-Plugins/**/Binaries/
-Plugins/**/Intermediate/
-
-# Local-only config (secrets, machine-specific). DO commit Config/Default*.ini
-Config/Local*.ini
