@@ -1,7 +1,7 @@
 // The Wayfarer's Atlas — prototype entry point (raylib).
 //
 // Two modes:
-//   - normal: opens a 3D window, third-person explorer over procedurally generated islands
+//   - normal: opens a 3D window, first/third-person explorer over procedural islands
 //   - headless (WAYFARER_HEADLESS=1 or --headless): runs sim + procgen + collision with NO
 //     window, so it can be built and verified on a machine without a display (and in CI).
 #include "raylib.h"
@@ -22,7 +22,8 @@ static PlayerInput GatherInput()
     if (IsKeyDown(KEY_D)) in.moveX += 1.f;
     if (IsKeyDown(KEY_A)) in.moveX -= 1.f;
     in.sprint = IsKeyDown(KEY_LEFT_SHIFT);
-    in.jump = IsKeyPressed(KEY_SPACE);
+    in.jump = IsKeyPressed(KEY_SPACE);  // tap → jump
+    in.glide = IsKeyDown(KEY_SPACE);    // hold while falling → glide
 
     const Vector2 md = GetMouseDelta();
     in.lookYaw = -md.x * 0.20f;
@@ -30,7 +31,6 @@ static PlayerInput GatherInput()
     return in;
 }
 
-// Place the player standing just above the top of the first island.
 static void SpawnOnFirstIsland(Player& player, const World& world, float extraHeight)
 {
     if (world.Islands().empty()) return;
@@ -38,6 +38,12 @@ static void SpawnOnFirstIsland(Player& player, const World& world, float extraHe
     const Vector3 top{ a.pos.x, a.pos.y + a.height * 0.5f + player.halfExtents.y + extraHeight, a.pos.z };
     player.position = top;
     player.spawn = top;
+}
+
+// Look direction from yaw/pitch (shared by both camera modes).
+static Vector3 LookDir(float yaw, float pitch)
+{
+    return Vector3{ sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch) };
 }
 
 static int RunHeadless()
@@ -50,48 +56,41 @@ static int RunHeadless()
         return 1;
     }
 
+    // 1) Falls and lands on the first island.
     Player player;
-    SpawnOnFirstIsland(player, world, 3.0f); // start above the island; should fall and land
-
-    PlayerInput in; // no input — just gravity + collision
-    for (int i = 0; i < 300; ++i)
-    {
-        player.Update(in, 1.0f / 60.0f, world);
-    }
+    SpawnOnFirstIsland(player, world, 3.0f);
+    for (int i = 0; i < 300; ++i) player.Update(PlayerInput{}, 1.0f / 60.0f, world);
 
     const Island& a = world.Islands()[0];
     const float restY = a.pos.y + a.height * 0.5f + player.halfExtents.y;
     printf("[headless] seed=%llu islands=%zu grounded=%d y=%.3f expected=%.3f\n",
            static_cast<unsigned long long>(world.Seed()), world.Islands().size(),
            player.grounded ? 1 : 0, player.position.y, restY);
-
-    if (!player.grounded)
-    {
-        printf("[headless] FAIL: not grounded after settling\n");
-        return 1;
-    }
-    if (fabsf(player.position.y - restY) > 0.1f)
+    if (!player.grounded || fabsf(player.position.y - restY) > 0.1f)
     {
         printf("[headless] FAIL: not resting on island top\n");
         return 1;
     }
 
-    // Strafe direction: facing +Z (yaw 0), D (moveX=+1) must move the player to their
-    // right, which is -X in this right-handed world. Guards against A/D inversion.
+    // 2) Strafe direction: D (moveX=+1) at yaw 0 moves -X (player's right).
     {
-        World empty;
-        empty.Generate(1, 0); // no islands → isolate horizontal movement
-        Player p;
-        p.position = Vector3{ 0.f, 50.f, 0.f };
-        p.yaw = 0.f;
-        PlayerInput strafe;
-        strafe.moveX = 1.f; // D
-        p.Update(strafe, 1.0f / 60.0f, empty);
-        if (p.position.x >= 0.f)
-        {
-            printf("[headless] FAIL: D should move -X at yaw 0 (A/D inverted)\n");
-            return 1;
-        }
+        World empty; empty.Generate(1, 0);
+        Player p; p.position = Vector3{ 0.f, 50.f, 0.f };
+        PlayerInput s; s.moveX = 1.f;
+        p.Update(s, 1.0f / 60.0f, empty);
+        if (p.position.x >= 0.f) { printf("[headless] FAIL: A/D inverted\n"); return 1; }
+    }
+
+    // 3) Glide slows descent and drains stamina (vs free fall).
+    {
+        World empty; empty.Generate(2, 0);
+        Player g; g.position = Vector3{ 0.f, 200.f, 0.f };
+        Player f; f.position = Vector3{ 0.f, 200.f, 0.f };
+        PlayerInput gi; gi.glide = true;
+        for (int i = 0; i < 60; ++i) { g.Update(gi, 1.0f / 60.0f, empty); f.Update(PlayerInput{}, 1.0f / 60.0f, empty); }
+        printf("[headless] glide y=%.2f freefall y=%.2f stamina=%.1f\n", g.position.y, f.position.y, g.stamina);
+        if (g.position.y <= f.position.y) { printf("[headless] FAIL: glide doesn't slow descent\n"); return 1; }
+        if (g.stamina >= g.maxStamina)    { printf("[headless] FAIL: glide doesn't drain stamina\n"); return 1; }
     }
 
     printf("[headless] OK\n");
@@ -117,6 +116,8 @@ int main(int argc, char** argv)
     Player player;
     SpawnOnFirstIsland(player, world, 1.0f);
 
+    bool firstPerson = false;
+
     Camera3D cam{};
     cam.up = Vector3{ 0.f, 1.f, 0.f };
     cam.fovy = 60.f;
@@ -125,13 +126,20 @@ int main(int argc, char** argv)
     while (!WindowShouldClose())
     {
         const float dt = GetFrameTime();
+        if (IsKeyPressed(KEY_V)) firstPerson = !firstPerson;
         player.Update(GatherInput(), dt, world);
 
-        // Third-person camera trailing the player.
-        const Vector3 fwd{ sinf(player.yaw), 0.f, cosf(player.yaw) };
-        cam.target = Vector3Add(player.position, Vector3{ 0.f, 1.0f, 0.f });
-        cam.position = Vector3Subtract(cam.target, Vector3Scale(fwd, 8.f));
-        cam.position.y += 3.f;
+        const Vector3 look = LookDir(player.yaw, player.pitch);
+        if (firstPerson)
+        {
+            cam.position = Vector3Add(player.position, Vector3{ 0.f, 0.6f, 0.f });
+            cam.target = Vector3Add(cam.position, look);
+        }
+        else
+        {
+            cam.target = Vector3Add(player.position, Vector3{ 0.f, 1.0f, 0.f });
+            cam.position = Vector3Subtract(cam.target, Vector3Scale(look, 8.f));
+        }
 
         BeginDrawing();
         ClearBackground(Color{ 170, 200, 230, 255 });
@@ -142,17 +150,28 @@ int main(int argc, char** argv)
             DrawCube(isl.pos, isl.radius, isl.height, isl.radius, isl.color);
             DrawCubeWires(isl.pos, isl.radius, isl.height, isl.radius, Fade(BLACK, 0.25f));
         }
-        DrawCapsule(Vector3Subtract(player.position, Vector3{ 0.f, 1.f, 0.f }),
-                    Vector3Add(player.position, Vector3{ 0.f, 1.f, 0.f }),
-                    0.5f, 8, 4, ORANGE);
+        if (!firstPerson)
+        {
+            DrawCapsule(Vector3Subtract(player.position, Vector3{ 0.f, 1.f, 0.f }),
+                        Vector3Add(player.position, Vector3{ 0.f, 1.f, 0.f }),
+                        0.5f, 8, 4, player.gliding ? SKYBLUE : ORANGE);
+        }
         EndMode3D();
 
-        DrawText("WASD move | Shift sprint | Space jump | mouse look | ESC quit", 10, 10, 20, DARKGRAY);
-        DrawText(TextFormat("islands: %d   seed: %llu   %s",
+        DrawText("WASD move | Shift sprint | Space: tap=jump / hold=glide | V camera | ESC quit", 10, 10, 20, DARKGRAY);
+        const char* mode = player.gliding ? "GLIDING" : (player.grounded ? "grounded" : "airborne");
+        DrawText(TextFormat("islands: %d   seed: %llu   %s   [%s]",
                             static_cast<int>(world.Islands().size()),
                             static_cast<unsigned long long>(world.Seed()),
-                            player.grounded ? "grounded" : "airborne"),
+                            mode, firstPerson ? "1st" : "3rd"),
                  10, 36, 20, DARKGRAY);
+
+        // Stamina bar
+        const float pct = player.stamina / player.maxStamina;
+        DrawRectangle(10, 64, 204, 18, Fade(BLACK, 0.30f));
+        DrawRectangle(12, 66, static_cast<int>(200.f * pct), 14, (pct > 0.3f) ? LIME : RED);
+        DrawText("stamina", 222, 64, 18, DARKGRAY);
+
         DrawFPS(screenW - 90, 10);
         EndDrawing();
     }
