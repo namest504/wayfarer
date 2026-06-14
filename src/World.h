@@ -23,9 +23,13 @@ public:
     uint64_t Seed() const { return seed; }
 
     // Resolve an axis-aligned-box collider (half-extents `half`, centered at `pos`)
-    // against every island treated as a box. Mutates pos/vel; sets grounded when the
-    // collider is resting on top of an island.
+    // against every island treated as a box. Mutates pos/vel; sets grounded when resting
+    // on top of an island.
     void ResolveCollision(Vector3& pos, Vector3& vel, bool& grounded, Vector3 half) const;
+
+    // True if the collider is pressed against an island side (not its top). Outputs the
+    // outward wall normal (horizontal) and the contacted island's top Y (for mantling).
+    bool WallContact(Vector3 pos, Vector3 half, Vector3& outNormal, float& outTopY) const;
 
 private:
     uint64_t seed = 0;

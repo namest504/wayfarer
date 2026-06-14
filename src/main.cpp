@@ -24,6 +24,7 @@ static PlayerInput GatherInput()
     in.sprint = IsKeyDown(KEY_LEFT_SHIFT);
     in.jump = IsKeyPressed(KEY_SPACE);  // tap → jump
     in.glide = IsKeyDown(KEY_SPACE);    // hold while falling → glide
+    in.climb = IsKeyDown(KEY_LEFT_CONTROL); // hold against a wall → climb
 
     const Vector2 md = GetMouseDelta();
     in.lookYaw = -md.x * 0.20f;
@@ -93,6 +94,24 @@ static int RunHeadless()
         if (g.stamina >= g.maxStamina)    { printf("[headless] FAIL: glide doesn't drain stamina\n"); return 1; }
     }
 
+    // 4) Climb: against a wall + hold climb + up → ascend (and ideally mantle on top).
+    {
+        World w; w.Generate(7, 1);
+        const Island& isl = w.Islands()[0];
+        Player p;
+        p.position = Vector3{ isl.pos.x + isl.radius * 0.5f + p.halfExtents.x + 0.05f, isl.pos.y, isl.pos.z };
+        const float y0 = p.position.y;
+        PlayerInput c; c.climb = true; c.moveY = 1.f;
+        for (int i = 0; i < 60; ++i) p.Update(c, 1.0f / 60.0f, w);  // climb up + mantle
+        for (int i = 0; i < 40; ++i) p.Update(PlayerInput{}, 1.0f / 60.0f, w); // settle on top
+
+        const float topRest = isl.pos.y + isl.height * 0.5f + p.halfExtents.y;
+        printf("[headless] climb y0=%.2f y1=%.2f grounded=%d topRest=%.2f\n",
+               y0, p.position.y, p.grounded ? 1 : 0, topRest);
+        if (p.position.y <= y0 + 1.0f) { printf("[headless] FAIL: climb didn't ascend\n"); return 1; }
+        if (!p.grounded || fabsf(p.position.y - topRest) > 0.3f) { printf("[headless] FAIL: didn't mantle onto top\n"); return 1; }
+    }
+
     printf("[headless] OK\n");
     return 0;
 }
@@ -152,14 +171,19 @@ int main(int argc, char** argv)
         }
         if (!firstPerson)
         {
+            Color body = ORANGE;
+            if (player.climbing) body = YELLOW;
+            else if (player.gliding) body = SKYBLUE;
             DrawCapsule(Vector3Subtract(player.position, Vector3{ 0.f, 1.f, 0.f }),
                         Vector3Add(player.position, Vector3{ 0.f, 1.f, 0.f }),
-                        0.5f, 8, 4, player.gliding ? SKYBLUE : ORANGE);
+                        0.5f, 8, 4, body);
         }
         EndMode3D();
 
-        DrawText("WASD move | Shift sprint | Space: tap=jump / hold=glide | V camera | ESC quit", 10, 10, 20, DARKGRAY);
-        const char* mode = player.gliding ? "GLIDING" : (player.grounded ? "grounded" : "airborne");
+        DrawText("WASD move | Shift sprint | Space tap=jump/hold=glide | Ctrl climb | V camera | ESC", 10, 10, 20, DARKGRAY);
+        const char* mode = player.climbing ? "CLIMBING"
+                         : player.gliding ? "GLIDING"
+                         : (player.grounded ? "grounded" : "airborne");
         DrawText(TextFormat("islands: %d   seed: %llu   %s   [%s]",
                             static_cast<int>(world.Islands().size()),
                             static_cast<unsigned long long>(world.Seed()),

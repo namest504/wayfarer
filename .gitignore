@@ -25,3 +25,6 @@ compile_commands.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Development docs are kept local-only (not published in the repo)
+/docs/

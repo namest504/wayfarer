@@ -11,8 +11,9 @@ struct PlayerInput
     float lookYaw = 0.f;   // delta this frame
     float lookPitch = 0.f; // delta this frame
     bool sprint = false;
-    bool jump = false;     // edge (tap) → jump when grounded
+    bool jump = false;     // edge (tap) → jump when grounded / off wall
     bool glide = false;    // held while airborne → glide
+    bool climb = false;    // held while against a wall → climb
 };
 
 class Player
@@ -31,6 +32,7 @@ public:
     bool grounded = false;
     bool gliding = false;   // for HUD/feedback
     bool sprinting = false; // for HUD/feedback
+    bool climbing = false;  // for HUD/feedback
 
     // Integrates input + gravity + glide, manages stamina, then resolves collision.
     void Update(const PlayerInput& in, float dt, const World& world);
