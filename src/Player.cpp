@@ -10,7 +10,7 @@ void Player::Update(const PlayerInput& in, float dt, const World& world)
 
     const float speed = in.sprint ? sprintSpeed : walkSpeed;
     const Vector3 forward{ sinf(yaw), 0.f, cosf(yaw) };
-    const Vector3 right{ cosf(yaw), 0.f, -sinf(yaw) };
+    const Vector3 right{ -cosf(yaw), 0.f, sinf(yaw) }; // right-hand perpendicular (forward x up)
 
     Vector3 wish = Vector3Add(Vector3Scale(forward, in.moveY), Vector3Scale(right, in.moveX));
     if (Vector3Length(wish) > 0.0001f)

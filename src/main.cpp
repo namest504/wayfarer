@@ -75,6 +75,25 @@ static int RunHeadless()
         printf("[headless] FAIL: not resting on island top\n");
         return 1;
     }
+
+    // Strafe direction: facing +Z (yaw 0), D (moveX=+1) must move the player to their
+    // right, which is -X in this right-handed world. Guards against A/D inversion.
+    {
+        World empty;
+        empty.Generate(1, 0); // no islands → isolate horizontal movement
+        Player p;
+        p.position = Vector3{ 0.f, 50.f, 0.f };
+        p.yaw = 0.f;
+        PlayerInput strafe;
+        strafe.moveX = 1.f; // D
+        p.Update(strafe, 1.0f / 60.0f, empty);
+        if (p.position.x >= 0.f)
+        {
+            printf("[headless] FAIL: D should move -X at yaw 0 (A/D inverted)\n");
+            return 1;
+        }
+    }
+
     printf("[headless] OK\n");
     return 0;
 }
