@@ -8,7 +8,7 @@ filling it in is how you progress.
 **Every world is procedurally generated from a seed** — no two playthroughs share a map,
 and your whole party explores the same generated world together.
 
-> **Genre:** Co-op exploration · **Engine:** Unreal Engine 5.5 (C++) · **Players:** 1–4 online co-op · **Scope:** Full game, built vertical-slice-first
+> **Genre:** Co-op exploration · **Engine:** Unreal Engine 5.7 (C++) · **Players:** 1–4 online co-op · **Scope:** Full game, built vertical-slice-first
 
 ---
 

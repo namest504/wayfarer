@@ -78,12 +78,12 @@ arrives; if still 404 after accepting, wait 5–10 min and re-run the verify com
 Fastest path to actually playing — engine via the launcher:
 ```powershell
 winget install --id EpicGames.EpicGamesLauncher
-# launch it → sign in → "Unreal Engine" tab → Install 5.5
+# launch it → sign in → "Unreal Engine" tab → Install 5.7
 ```
 
 Full-CLI alternative (source build; after §1.0, needs Visual Studio 2022 + ~100 GB):
 ```powershell
-git clone -b 5.5 git@github.com:EpicGames/UnrealEngine.git
+git clone -b 5.7 git@github.com:EpicGames/UnrealEngine.git
 cd UnrealEngine; .\Setup.bat; .\GenerateProjectFiles.bat
 msbuild UE5.sln /p:Configuration="Development Editor" /p:Platform=Win64
 ```
@@ -94,7 +94,7 @@ The binary CDN is blocked from this box, so Linux is **source-only** (after §1.
 15 GB RAM **will OOM during linking** — add swap first:
 ```bash
 sudo fallocate -l 32G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-git clone -b 5.5 git@github.com:EpicGames/UnrealEngine.git ~/UnrealEngine
+git clone -b 5.7 git@github.com:EpicGames/UnrealEngine.git ~/UnrealEngine
 cd ~/UnrealEngine && ./Setup.sh && ./GenerateProjectFiles.sh && make   # ~100 GB, several hours
 ```
 > Skip this entirely if you only want to play: build the Linux **dedicated server** later by

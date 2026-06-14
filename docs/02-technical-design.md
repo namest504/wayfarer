@@ -1,6 +1,6 @@
 # 02 · Technical Design — UE5 / C++ / Networked Co-op
 
-> The "설계". How the game in `docs/01` is built in Unreal Engine 5.5 with C++,
+> The "설계". How the game in `docs/01` is built in Unreal Engine 5.7 with C++,
 > with **online co-op as a first-class constraint from day one**.
 
 ---
@@ -9,7 +9,7 @@
 
 | Decision | Choice | Why |
 |---|---|---|
-| Engine | **Unreal Engine 5.5** | User choice; best-in-class for 3D + built-in networking |
+| Engine | **Unreal Engine 5.7** | User choice; best-in-class for 3D + built-in networking |
 | Language | **C++ for systems, Blueprint for content** | UE best practice. Pure-C++-only is an anti-pattern; BP for composition/iteration, C++ for logic, movement, networking |
 | Networking | **Server-authoritative client-server**, dedicated + listen | Cheat-resistant, standard UE model; dedicated server → k8s |
 | Sessions | **EOS (Epic Online Services)** | Free, no Steam dependency, cross-platform |

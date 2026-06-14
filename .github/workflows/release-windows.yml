@@ -21,7 +21,7 @@ jobs:
     runs-on: [self-hosted, windows, unreal]
     env:
       # Adjust to your engine install path on the runner machine.
-      UE_ROOT: 'C:\Program Files\Epic Games\UE_5.5'
+      UE_ROOT: 'C:\Program Files\Epic Games\UE_5.7'
     steps:
       - name: Checkout (with LFS for binary assets)
         uses: actions/checkout@v4

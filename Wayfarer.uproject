@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.5",
+	"EngineAssociation": "5.7",
 	"Category": "Game",
 	"Description": "The Wayfarer's Atlas — co-op first/third-person exploration game (UE5 / C++).",
 	"Modules": [
