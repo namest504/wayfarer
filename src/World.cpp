@@ -1,5 +1,6 @@
 #include "World.h"
 #include "Rng.h"
+#include <cmath>
 
 void World::Generate(uint64_t s, int count)
 {
@@ -12,7 +13,7 @@ void World::Generate(uint64_t s, int count)
     {
         Island isl;
         isl.pos = Vector3{ rng.range(-220.f, 220.f), rng.range(-25.f, 45.f), rng.range(-220.f, 220.f) };
-        isl.radius = rng.range(6.f, 24.f);
+        isl.radius = rng.range(8.f, 26.f);
         isl.height = rng.range(3.f, 11.f);
         isl.color = Color{
             static_cast<unsigned char>(rng.rangeInt(60, 110)),
@@ -21,5 +22,55 @@ void World::Generate(uint64_t s, int count)
             255
         };
         islands.push_back(isl);
+    }
+}
+
+void World::ResolveCollision(Vector3& pos, Vector3& vel, bool& grounded, Vector3 half) const
+{
+    grounded = false;
+
+    // A couple of passes so the collider settles when touching several islands at once.
+    for (int iter = 0; iter < 2; ++iter)
+    {
+        for (const Island& isl : islands)
+        {
+            const Vector3 ic = isl.pos;
+            const Vector3 ih{ isl.radius * 0.5f, isl.height * 0.5f, isl.radius * 0.5f };
+
+            const float ox = (half.x + ih.x) - fabsf(pos.x - ic.x);
+            const float oy = (half.y + ih.y) - fabsf(pos.y - ic.y);
+            const float oz = (half.z + ih.z) - fabsf(pos.z - ic.z);
+
+            if (ox <= 0.f || oy <= 0.f || oz <= 0.f)
+            {
+                continue; // not overlapping this island
+            }
+
+            // Push out along the axis of least penetration (minimum translation).
+            if (ox <= oy && ox <= oz)
+            {
+                pos.x += (pos.x < ic.x) ? -ox : ox;
+                vel.x = 0.f;
+            }
+            else if (oz <= ox && oz <= oy)
+            {
+                pos.z += (pos.z < ic.z) ? -oz : oz;
+                vel.z = 0.f;
+            }
+            else
+            {
+                if (pos.y >= ic.y)
+                {
+                    pos.y += oy;            // landed on top
+                    if (vel.y < 0.f) vel.y = 0.f;
+                    grounded = true;
+                }
+                else
+                {
+                    pos.y -= oy;            // bonked head from below
+                    if (vel.y > 0.f) vel.y = 0.f;
+                }
+            }
+        }
     }
 }

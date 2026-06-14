@@ -2,6 +2,8 @@
 #pragma once
 #include "raylib.h"
 
+class World;
+
 struct PlayerInput
 {
     float moveX = 0.f;     // strafe: +right
@@ -15,13 +17,16 @@ struct PlayerInput
 class Player
 {
 public:
-    Vector3 position{ 0.f, 2.f, 0.f };
+    Vector3 position{ 0.f, 10.f, 0.f };   // collider center
     Vector3 velocity{ 0.f, 0.f, 0.f };
+    Vector3 halfExtents{ 0.5f, 1.0f, 0.5f };
+    Vector3 spawn{ 0.f, 10.f, 0.f };
     float yaw = 0.f;        // radians, facing
     float pitch = -0.15f;   // radians
     float walkSpeed = 12.f;
     float sprintSpeed = 22.f;
-    bool grounded = true;
+    bool grounded = false;
 
-    void Update(const PlayerInput& in, float dt);
+    // Integrates input + gravity, then resolves collision against the world.
+    void Update(const PlayerInput& in, float dt, const World& world);
 };

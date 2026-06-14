@@ -7,9 +7,9 @@
 
 struct Island
 {
-    Vector3 pos;
-    float radius;
-    float height;
+    Vector3 pos;     // center
+    float radius;    // full width/depth (X and Z extent)
+    float height;    // full vertical extent (Y)
     Color color;
 };
 
@@ -21,6 +21,11 @@ public:
 
     const std::vector<Island>& Islands() const { return islands; }
     uint64_t Seed() const { return seed; }
+
+    // Resolve an axis-aligned-box collider (half-extents `half`, centered at `pos`)
+    // against every island treated as a box. Mutates pos/vel; sets grounded when the
+    // collider is resting on top of an island.
+    void ResolveCollision(Vector3& pos, Vector3& vel, bool& grounded, Vector3 half) const;
 
 private:
     uint64_t seed = 0;

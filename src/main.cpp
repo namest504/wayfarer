@@ -2,13 +2,14 @@
 //
 // Two modes:
 //   - normal: opens a 3D window, third-person explorer over procedurally generated islands
-//   - headless (WAYFARER_HEADLESS=1 or --headless): runs sim + procgen with NO window,
-//     so it can be built and verified on a machine without a display (and in CI).
+//   - headless (WAYFARER_HEADLESS=1 or --headless): runs sim + procgen + collision with NO
+//     window, so it can be built and verified on a machine without a display (and in CI).
 #include "raylib.h"
 #include "raymath.h"
 #include "Player.h"
 #include "World.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -29,32 +30,49 @@ static PlayerInput GatherInput()
     return in;
 }
 
+// Place the player standing just above the top of the first island.
+static void SpawnOnFirstIsland(Player& player, const World& world, float extraHeight)
+{
+    if (world.Islands().empty()) return;
+    const Island& a = world.Islands()[0];
+    const Vector3 top{ a.pos.x, a.pos.y + a.height * 0.5f + player.halfExtents.y + extraHeight, a.pos.z };
+    player.position = top;
+    player.spawn = top;
+}
+
 static int RunHeadless()
 {
     World world;
     world.Generate(1337, 40);
-
-    Player player;
-    PlayerInput in;
-    in.moveY = 1.f; // walk forward
-    for (int i = 0; i < 120; ++i)
-    {
-        player.Update(in, 1.0f / 60.0f);
-    }
-
-    printf("[headless] seed=%llu islands=%zu player=(%.2f, %.2f, %.2f)\n",
-           static_cast<unsigned long long>(world.Seed()),
-           world.Islands().size(),
-           player.position.x, player.position.y, player.position.z);
-
     if (world.Islands().size() != 40)
     {
         printf("[headless] FAIL: expected 40 islands\n");
         return 1;
     }
-    if (player.position.z <= 0.f)
+
+    Player player;
+    SpawnOnFirstIsland(player, world, 3.0f); // start above the island; should fall and land
+
+    PlayerInput in; // no input — just gravity + collision
+    for (int i = 0; i < 300; ++i)
     {
-        printf("[headless] FAIL: forward input did not move player +Z\n");
+        player.Update(in, 1.0f / 60.0f, world);
+    }
+
+    const Island& a = world.Islands()[0];
+    const float restY = a.pos.y + a.height * 0.5f + player.halfExtents.y;
+    printf("[headless] seed=%llu islands=%zu grounded=%d y=%.3f expected=%.3f\n",
+           static_cast<unsigned long long>(world.Seed()), world.Islands().size(),
+           player.grounded ? 1 : 0, player.position.y, restY);
+
+    if (!player.grounded)
+    {
+        printf("[headless] FAIL: not grounded after settling\n");
+        return 1;
+    }
+    if (fabsf(player.position.y - restY) > 0.1f)
+    {
+        printf("[headless] FAIL: not resting on island top\n");
         return 1;
     }
     printf("[headless] OK\n");
@@ -78,6 +96,7 @@ int main(int argc, char** argv)
     world.Generate(1337, 40);
 
     Player player;
+    SpawnOnFirstIsland(player, world, 1.0f);
 
     Camera3D cam{};
     cam.up = Vector3{ 0.f, 1.f, 0.f };
@@ -87,11 +106,11 @@ int main(int argc, char** argv)
     while (!WindowShouldClose())
     {
         const float dt = GetFrameTime();
-        player.Update(GatherInput(), dt);
+        player.Update(GatherInput(), dt, world);
 
         // Third-person camera trailing the player.
         const Vector3 fwd{ sinf(player.yaw), 0.f, cosf(player.yaw) };
-        cam.target = Vector3Add(player.position, Vector3{ 0.f, 1.5f, 0.f });
+        cam.target = Vector3Add(player.position, Vector3{ 0.f, 1.0f, 0.f });
         cam.position = Vector3Subtract(cam.target, Vector3Scale(fwd, 8.f));
         cam.position.y += 3.f;
 
@@ -99,7 +118,6 @@ int main(int argc, char** argv)
         ClearBackground(Color{ 170, 200, 230, 255 });
 
         BeginMode3D(cam);
-        DrawGrid(100, 4.0f);
         for (const Island& isl : world.Islands())
         {
             DrawCube(isl.pos, isl.radius, isl.height, isl.radius, isl.color);
@@ -111,8 +129,10 @@ int main(int argc, char** argv)
         EndMode3D();
 
         DrawText("WASD move | Shift sprint | Space jump | mouse look | ESC quit", 10, 10, 20, DARKGRAY);
-        DrawText(TextFormat("islands: %d   seed: %llu", static_cast<int>(world.Islands().size()),
-                            static_cast<unsigned long long>(world.Seed())),
+        DrawText(TextFormat("islands: %d   seed: %llu   %s",
+                            static_cast<int>(world.Islands().size()),
+                            static_cast<unsigned long long>(world.Seed()),
+                            player.grounded ? "grounded" : "airborne"),
                  10, 36, 20, DARKGRAY);
         DrawFPS(screenW - 90, 10);
         EndDrawing();

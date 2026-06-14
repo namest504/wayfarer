@@ -1,12 +1,12 @@
 #include "Player.h"
+#include "World.h"
 #include "raymath.h"
 #include <cmath>
 
-void Player::Update(const PlayerInput& in, float dt)
+void Player::Update(const PlayerInput& in, float dt, const World& world)
 {
     yaw += in.lookYaw * dt;
-    pitch += in.lookPitch * dt;
-    pitch = Clamp(pitch, -1.4f, 1.4f);
+    pitch = Clamp(pitch + in.lookPitch * dt, -1.4f, 1.4f);
 
     const float speed = in.sprint ? sprintSpeed : walkSpeed;
     const Vector3 forward{ sinf(yaw), 0.f, cosf(yaw) };
@@ -20,19 +20,21 @@ void Player::Update(const PlayerInput& in, float dt)
     velocity.x = wish.x * speed;
     velocity.z = wish.z * speed;
 
-    // Gravity + placeholder ground plane at y=2 (island collision comes later).
-    velocity.y -= 30.f * dt;
+    velocity.y -= 30.f * dt; // gravity
     if (in.jump && grounded)
     {
-        velocity.y = 10.f;
+        velocity.y = 11.f;
         grounded = false;
     }
 
     position = Vector3Add(position, Vector3Scale(velocity, dt));
-    if (position.y <= 2.f)
+    world.ResolveCollision(position, velocity, grounded, halfExtents);
+
+    // Fell off the world → respawn at the start island.
+    if (position.y < -150.f)
     {
-        position.y = 2.f;
-        velocity.y = 0.f;
-        grounded = true;
+        position = spawn;
+        velocity = Vector3{ 0.f, 0.f, 0.f };
+        grounded = false;
     }
 }
